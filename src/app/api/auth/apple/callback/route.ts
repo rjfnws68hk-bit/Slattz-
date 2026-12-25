@@ -1,5 +1,5 @@
-import { appleConfigured, exchangeAppleCode, verifyAppleIdToken } from "@/lib/apple";
-import { upsertAppleAccount } from "@/lib/accounts";
+import { appleConfigured, consumeAppleState, exchangeAppleCode, verifyAppleIdToken } from "@/lib/apple";
+import { upsertVerifiedAppleAccount } from "@/lib/accounts";
 import { loadViewer } from "@/lib/auth";
 import { createSession, sessionCookie } from "@/lib/session";
 
@@ -12,11 +12,13 @@ export async function POST(request: Request) {
   const form = await request.formData().catch(() => null);
   const code = String(form?.get("code") ?? "");
   const idToken = String(form?.get("id_token") ?? "");
+  const state = String(form?.get("state") ?? "");
   try {
+    if (!(await consumeAppleState(state))) throw new Error("Apple sign-in failed");
     const tokenValue = idToken || (code ? (await exchangeAppleCode(code)).idToken : "");
     if (!tokenValue) throw new Error("Apple sign-in failed");
     const apple = await verifyAppleIdToken(tokenValue);
-    const account = await upsertAppleAccount(apple.sub, apple.email);
+    const account = await upsertVerifiedAppleAccount(apple.sub, apple.email);
     const session = await createSession(account.id);
     await loadViewer({
       accountId: account.id,

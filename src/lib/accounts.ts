@@ -1,5 +1,5 @@
 import { sql } from "./db";
-import { hashPassword, verifyPassword } from "./password";
+import { hashPassword, randomToken, verifyPassword } from "./password";
 import { newId } from "./validate";
 
 export type Account = {
@@ -82,17 +82,20 @@ export async function authenticateEmail(email: string, password: string): Promis
   return ok ? account : null;
 }
 
-export async function upsertAppleAccount(appleSub: string, email: string): Promise<Account> {
+export async function upsertVerifiedAppleAccount(appleSub: string, email: string): Promise<Account> {
   const bySub = await getAccountByAppleSub(appleSub);
   if (bySub) return bySub;
   const byEmail = email ? await getAccountByEmail(email) : null;
-  if (byEmail) {
+  if (byEmail && byEmail.authProvider !== "apple_demo") {
     await sql("update accounts set apple_sub = $2 where id = $1 and apple_sub is null", [byEmail.id, appleSub]);
     const linked = await getAccountByAppleSub(appleSub);
     if (linked) return linked;
   }
   const id = newId("acct");
-  const resolvedEmail = email || `${appleSub.replace(/[^a-z0-9]/gi, "").slice(0, 24)}@privaterelay.appleid.com`;
+  const resolvedEmail =
+    email && !(await getAccountByEmail(email))
+      ? email
+      : `${appleSub.replace(/[^a-z0-9]/gi, "").slice(0, 24)}@privaterelay.appleid.com`;
   try {
     await sql(
       `insert into accounts (id, email, apple_sub, auth_provider)
@@ -104,5 +107,25 @@ export async function upsertAppleAccount(appleSub: string, email: string): Promi
   }
   const created = (await getAccountByAppleSub(appleSub)) ?? (await getAccountByEmail(resolvedEmail));
   if (!created) throw new Error("Could not create Apple account");
+  return created;
+}
+
+export async function createDemoAppleAccount(requestedEmail: string | null): Promise<Account> {
+  if (requestedEmail) {
+    const existingDemo = await getAccountByAppleSub(`demo:${requestedEmail}`);
+    if (existingDemo?.authProvider === "apple_demo") return existingDemo;
+  }
+  const taken = requestedEmail ? await getAccountByEmail(requestedEmail) : null;
+  const email =
+    requestedEmail && !taken ? requestedEmail : `demo.${randomToken(8)}@privaterelay.appleid.com`;
+  const appleSub = requestedEmail && !taken ? `demo:${requestedEmail}` : `demo:${randomToken(12)}`;
+  const id = newId("acct");
+  await sql(
+    `insert into accounts (id, email, apple_sub, auth_provider)
+     values ($1, $2, $3, 'apple_demo')`,
+    [id, email, appleSub],
+  );
+  const created = await getAccountByAppleSub(appleSub);
+  if (!created) throw new Error("Could not create Apple demo account");
   return created;
 }

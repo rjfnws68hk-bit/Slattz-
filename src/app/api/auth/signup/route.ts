@@ -6,7 +6,7 @@ import { createSession, sessionCookie } from "@/lib/session";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  if (!rateLimit(clientKey(request, "signup"), 8, 60_000)) {
+  if (!(await rateLimit(clientKey(request, "signup"), 5, 60_000))) {
     return json({ error: "Too many attempts. Try again in a minute." }, 429);
   }
   const body = (await request.json().catch(() => null)) as { email?: unknown; password?: unknown } | null;
@@ -14,6 +14,9 @@ export async function POST(request: Request) {
   const password = cleanPassword(body?.password);
   if (!email) return json({ error: "Enter a valid email" }, 400);
   if (!password) return json({ error: "Password must be 8 to 72 characters" }, 400);
+  if (!(await rateLimit(`signup-email:${email}`, 3, 60 * 60_000))) {
+    return json({ error: "Too many attempts. Try again later." }, 429);
+  }
   const account = await createEmailAccount(email, password);
   if ("error" in account) return json(account, 409);
   const token = await createSession(account.id);

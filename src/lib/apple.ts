@@ -1,4 +1,7 @@
 import { createPrivateKey, createPublicKey, createSign, createVerify, type JsonWebKey } from "node:crypto";
+import { sql } from "./db";
+import { hashToken, randomToken } from "./password";
+import { signValue, verifySignedValue } from "./secrets";
 
 const APPLE_ISSUER = "https://appleid.apple.com";
 const APPLE_JWKS = "https://appleid.apple.com/auth/keys";
@@ -19,6 +22,32 @@ export function appleClientId(): string {
 
 export function appleRedirectUri(): string {
   return process.env.APPLE_REDIRECT_URI?.trim() ?? "";
+}
+
+export async function createAppleState(): Promise<string> {
+  const nonce = randomToken(16);
+  const signature = await signValue(nonce);
+  const state = `${nonce}.${signature}`;
+  await sql(
+    `insert into oauth_states (state_hash, expires_at)
+     values ($1, now() + interval '10 minutes')`,
+    [hashToken(state)],
+  );
+  await sql("delete from oauth_states where expires_at < now()");
+  return state;
+}
+
+export async function consumeAppleState(state: string): Promise<boolean> {
+  const [nonce, signature] = state.split(".");
+  if (!nonce || !signature) return false;
+  if (!(await verifySignedValue(nonce, signature))) return false;
+  const rows = await sql<{ state_hash: string }>(
+    `delete from oauth_states
+     where state_hash = $1 and expires_at > now()
+     returning state_hash`,
+    [hashToken(state)],
+  );
+  return Boolean(rows[0]);
 }
 
 export function appleAuthorizeUrl(state: string): string {

@@ -64,7 +64,7 @@ export function SlimeHub({
           <button className="icon-btn" type="button" onClick={onClose} aria-label="Close">×</button>
         </div>
         <div className="slime-balance-hero">🟢 {slime.balance} Slime</div>
-        <p className="muted">Spend Slime on perks inside your locked age group. Demo top-ups are free and not real payments.</p>
+        <p className="muted">Spend Slime on perks inside your locked age group. Free Demo Top-Up is available once per day and is not a real payment.</p>
         <button
           className="primary"
           disabled={!slime.dailyAvailable || busy !== ""}

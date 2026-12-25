@@ -136,6 +136,16 @@ export async function demoTopUp(profile: Profile, pack: number): Promise<SlimeSt
   if (!SLIME_PACKS.includes(pack as (typeof SLIME_PACKS)[number])) {
     return { error: "Pick a Slime pack" };
   }
+  const claimed = await sql<{ id: string }>(
+    `update profiles
+     set last_demo_topup_at = now(),
+         updated_at = now()
+     where id = $1
+       and (last_demo_topup_at is null or last_demo_topup_at::date < (now() at time zone 'utc')::date)
+     returning id`,
+    [profile.id],
+  );
+  if (!claimed[0]) return { error: "Free Demo Top-Up is available once per day" };
   await creditSlime(profile.id, pack, `demo_topup_${pack}`);
   const fresh = await getViewerProfileById(profile.id);
   return getSlimeState(fresh ?? profile);
