@@ -52,6 +52,34 @@ export function cleanAge(value: unknown): number | null {
 
 const MAX_PHOTO_CHARS = 120_000;
 
+export const GENDERS = ["Female", "Male", "Non-binary"] as const;
+
+export function cleanGender(value: unknown): string | null {
+  const gender = cleanText(value, 24);
+  if (!gender) return null;
+  return gender;
+}
+
+export function isUploadedPhoto(value: unknown): boolean {
+  return typeof value === "string" && PHOTO_PREFIXES.some((prefix) => value.startsWith(prefix));
+}
+
+export function isValidImageDataUrl(value: unknown): boolean {
+  if (!isUploadedPhoto(value) || typeof value !== "string") return false;
+  const comma = value.indexOf(",");
+  if (comma < 0) return false;
+  try {
+    const bytes = Buffer.from(value.slice(comma + 1), "base64");
+    if (bytes.length < 24) return false;
+    const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const png = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+    const webp = bytes.slice(0, 4).toString("ascii") === "RIFF" && bytes.slice(8, 12).toString("ascii") === "WEBP";
+    return jpeg || png || webp;
+  } catch {
+    return false;
+  }
+}
+
 export function cleanPhoto(value: unknown): string | null {
   if (typeof value !== "string" || value.length === 0) return null;
   if (SAFE_PHOTO.test(value)) return value;

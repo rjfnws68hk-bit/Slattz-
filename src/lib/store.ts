@@ -1,12 +1,17 @@
 import { canInteract, clampPrefsToCohort, cohortForAge, cohortRange } from "./age";
 import { sql } from "./db";
-import type { ChatMessage, ChatPreview, ChatRequest, Profile } from "./types";
+import { coordsForCity } from "./places";
+import { findCity, fuzzCoords, milesBetween, sampleCoordsAround } from "./geo";
+import type { ChatMessage, ChatPreview, ChatRequest, MapPin, Profile } from "./types";
 import {
   asPrompts,
   asStringArray,
   cleanAge,
+  cleanGender,
   cleanPhoto,
   cleanText,
+  isUploadedPhoto,
+  isValidImageDataUrl,
   newId,
   pairIds,
 } from "./validate";
@@ -36,6 +41,11 @@ type ProfileRow = {
   slime_balance: number;
   last_daily_slime_at: string | null;
   boost_until: string | null;
+  lat: number | string | null;
+  lng: number | string | null;
+  share_location: boolean;
+  gender: string;
+  photo_verified: boolean;
 };
 
 const SAMPLE_REPLIES: Record<string, string[]> = {
@@ -69,6 +79,55 @@ const SAMPLE_REPLIES: Record<string, string[]> = {
   "sample-teen-nico": ["I'm in.", "Co-op night if people are free?"],
 };
 
+function asCoord(value: unknown): number | null {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+function resolveCoords(
+  city: string,
+  latRaw: unknown,
+  lngRaw: unknown,
+  current: Profile,
+): { lat: number | null; lng: number | null } {
+  const lat = asCoord(latRaw);
+  const lng = asCoord(lngRaw);
+  if (lat != null && lng != null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0)) {
+    return { lat, lng };
+  }
+  const fromCity = coordsForCity(city);
+  if (fromCity) return fromCity;
+  return { lat: current.lat, lng: current.lng };
+}
+
+export function publicProfile(profile: Profile): Profile {
+  return { ...profile, lat: null, lng: null };
+}
+
+function viewerPoint(viewer: Profile): { lat: number; lng: number } | null {
+  if (viewer.lat != null && viewer.lng != null) return { lat: viewer.lat, lng: viewer.lng };
+  const city = findCity(viewer.city);
+  return city ? { lat: city.lat, lng: city.lng } : null;
+}
+
+function pointForProfile(profile: Profile, viewer: Profile): { lat: number; lng: number } | null {
+  const origin = viewerPoint(viewer);
+  if (profile.isSample && origin) return sampleCoordsAround(origin.lat, origin.lng, profile.id);
+  if (profile.lat != null && profile.lng != null) return { lat: profile.lat, lng: profile.lng };
+  const city = findCity(profile.city);
+  return city ? { lat: city.lat, lng: city.lng } : null;
+}
+
+function withDistance(viewer: Profile, profile: Profile): Profile {
+  const origin = viewerPoint(viewer);
+  const point = pointForProfile(profile, viewer);
+  if (!origin || !point) return publicProfile(profile);
+  return {
+    ...publicProfile(profile),
+    distanceMiles: Math.round(milesBetween(origin.lat, origin.lng, point.lat, point.lng) * 10) / 10,
+  };
+}
+
 function mapProfile(row: ProfileRow): Profile {
   return {
     id: row.id,
@@ -95,6 +154,11 @@ function mapProfile(row: ProfileRow): Profile {
     boostUntil: row.boost_until,
     boosted: Boolean(row.boost_until && new Date(row.boost_until).getTime() > Date.now()),
     isSample: row.is_sample,
+    lat: row.lat == null ? null : Number(row.lat),
+    lng: row.lng == null ? null : Number(row.lng),
+    shareLocation: Boolean(row.share_location),
+    gender: row.gender ?? "",
+    photoVerified: Boolean(row.photo_verified),
   };
 }
 
@@ -175,12 +239,32 @@ export async function saveOnboarding(
       ? current.interests
       : asStringArray(input.interests).map((item) => cleanText(item, 20)).filter(Boolean).slice(0, 6);
   const photo = input.photo === undefined ? current.photo : cleanPhoto(input.photo);
-  const photoChosen = input.photo === undefined ? current.photoChosen : Boolean(photo);
+  const shareLocation = input.shareLocation === undefined ? current.shareLocation : Boolean(input.shareLocation);
+  const coords = resolveCoords(city, input.lat, input.lng, current);
+  const gender = input.gender === undefined ? current.gender : cleanGender(input.gender) ?? "";
+  let nextPhoto = photo;
+  let photoVerified = current.photoVerified;
+  let verificationPhoto = "";
 
   if (input.displayName !== undefined && !displayName) return { error: "Add your name" };
   if (input.city !== undefined && !city) return { error: "Add your city" };
-  if (input.photo !== undefined && !photo) {
-    return { error: "Photo must be a smaller JPG, PNG, WebP, or illustrated avatar" };
+  if (input.gender !== undefined && !gender) return { error: "Add your gender" };
+  if (input.photo !== undefined) {
+    if (!photo || !isUploadedPhoto(photo) || !isValidImageDataUrl(photo)) {
+      return { error: "Upload a photo from your device" };
+    }
+    nextPhoto = photo;
+    photoVerified = false;
+  }
+  if (input.verificationPhoto !== undefined) {
+    if (!isValidImageDataUrl(input.verificationPhoto)) {
+      return { error: "Upload a clear verification selfie" };
+    }
+    if (!nextPhoto || !isValidImageDataUrl(nextPhoto)) {
+      return { error: "Upload a profile photo first" };
+    }
+    verificationPhoto = String(input.verificationPhoto);
+    photoVerified = true;
   }
 
   await sql(
@@ -190,9 +274,28 @@ export async function saveOnboarding(
          interests = $4,
          photo = $5,
          photo_chosen = $6,
+         lat = $7,
+         lng = $8,
+         share_location = $9,
+         gender = $10,
+         photo_verified = $11,
+         verification_photo = case when $12 = '' then verification_photo else $12 end,
          updated_at = now()
      where owner_key = $1 and onboarding_complete = false`,
-    [ownerKey, displayName, city, interests, photo ?? "", photoChosen],
+    [
+      ownerKey,
+      displayName,
+      city,
+      interests,
+      nextPhoto ?? "",
+      Boolean(nextPhoto),
+      coords.lat,
+      coords.lng,
+      shareLocation,
+      gender,
+      photoVerified,
+      verificationPhoto,
+    ],
   );
   const updated = await getViewerProfile(ownerKey);
   if (!updated) return { error: "Could not save profile" };
@@ -207,9 +310,11 @@ export async function completeOnboarding(ownerKey: string): Promise<Profile | { 
   if (!current.city) return { error: "Add your city" };
   if (!current.ageConfirmed || !cohortForAge(current.age)) return { error: "Confirm your age first" };
   if (current.interests.length < 1) return { error: "Pick at least 1 interest" };
-  if (!current.photoChosen || !cleanPhoto(current.photo)) {
-    return { error: "Add a profile picture or pick an avatar" };
+  if (!current.gender) return { error: "Add your gender" };
+  if (!current.photoChosen || !isValidImageDataUrl(current.photo)) {
+    return { error: "Upload a profile photo from your device" };
   }
+  if (!current.photoVerified) return { error: "Verify your photo first" };
 
   await sql(
     `update profiles
@@ -367,11 +472,15 @@ export async function updateViewer(
       : asStringArray(input.prefInterests).map((item) => cleanText(item, 20)).filter(Boolean).slice(0, 6);
   const showMilesOnCards =
     input.showMilesOnCards === undefined ? current.showMilesOnCards : Boolean(input.showMilesOnCards);
+  const shareLocation = input.shareLocation === undefined ? current.shareLocation : Boolean(input.shareLocation);
+  const coords = resolveCoords(city, input.lat, input.lng, current);
+  const gender = input.gender === undefined ? current.gender : cleanGender(input.gender);
 
   if (!displayName) return { error: "Add a display name" };
   if (age === null) return { error: "Age must be 13 or older" };
   if (!canInteract(current.age, age)) return { error: "Age must stay in your age group" };
   if (!photo) return { error: "Photo must be a smaller JPG, PNG, WebP, or illustrated avatar" };
+  if (!gender) return { error: "Add your gender" };
   if (prefMinAge === null || prefMaxAge === null) return { error: "Filter ages must stay in your age group" };
   if (prefMinAge > prefMaxAge) return { error: "Minimum age cannot be above maximum age" };
   const range = cohortRange(current.age);
@@ -395,7 +504,8 @@ export async function updateViewer(
     `update profiles set
       display_name = $2, age = $3, bio = $4, city = $5, vibe = $6, photo = $7,
       interests = $8, prompts = $9::jsonb, pref_min_age = $10, pref_max_age = $11,
-      pref_max_distance = $12, pref_interests = $13, show_miles_on_cards = $14, updated_at = now()
+      pref_max_distance = $12, pref_interests = $13, show_miles_on_cards = $14,
+      lat = $15, lng = $16, share_location = $17, gender = $18, updated_at = now()
      where owner_key = $1`,
     [
       ownerKey,
@@ -412,6 +522,10 @@ export async function updateViewer(
       prefMaxDistance,
       prefInterests,
       showMilesOnCards,
+      coords.lat,
+      coords.lng,
+      shareLocation,
+      gender,
     ],
   );
   const updated = await getViewerProfile(ownerKey);
@@ -462,7 +576,49 @@ export async function discover(viewer: Profile): Promise<Profile[]> {
       viewer.prefInterests.length === 0
         ? true
         : profile.interests.some((interest) => viewer.prefInterests.includes(interest)),
-    );
+    )
+    .map((profile) => withDistance(viewer, profile))
+    .filter((profile) => profile.distanceMiles == null || profile.distanceMiles <= viewer.prefMaxDistance);
+}
+
+export async function listMapPins(viewer: Profile): Promise<{ center: { lat: number; lng: number }; pins: MapPin[] }> {
+  const origin = viewerPoint(viewer) ?? { lat: 40.7128, lng: -74.006 };
+  const range = cohortRange(viewer.age);
+  if (!range) return { center: origin, pins: [] };
+  const blocked = await blockedIds(viewer.id);
+  const rows = await sql<ProfileRow>(
+    `select p.*
+     from profiles p
+     where p.id <> $1
+       and p.age >= $2
+       and p.age <= $3
+       and p.onboarded = true
+       and p.share_location = true
+     order by p.display_name
+     limit 60`,
+    [viewer.id, range.min, range.max],
+  );
+  const pins: MapPin[] = [];
+  for (const row of rows) {
+    const profile = mapProfile(row);
+    if (blocked.has(profile.id) || !canInteract(viewer.age, profile.age)) continue;
+    const point = pointForProfile(profile, viewer);
+    if (!point) continue;
+    const fuzzed = fuzzCoords(point.lat, point.lng, profile.id);
+    pins.push({
+      id: profile.id,
+      displayName: profile.displayName,
+      age: profile.age,
+      city: profile.city,
+      photo: profile.photo,
+      gender: profile.gender,
+      photoVerified: profile.photoVerified,
+      distanceMiles: Math.round(milesBetween(origin.lat, origin.lng, point.lat, point.lng) * 10) / 10,
+      lat: fuzzed.lat,
+      lng: fuzzed.lng,
+    });
+  }
+  return { center: origin, pins };
 }
 
 export async function swipe(
@@ -619,6 +775,8 @@ export async function listChats(viewer: Profile): Promise<ChatPreview[]> {
         photo: other.photo,
         city: other.city,
         vibe: other.vibe,
+        gender: other.gender,
+        photoVerified: other.photoVerified,
       },
       lastMessage: row.last_body ?? "",
       lastMessageAt: row.last_message_at,

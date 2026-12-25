@@ -25,6 +25,24 @@ export type Profile = {
   boostUntil: string | null;
   boosted: boolean;
   isSample: boolean;
+  lat: number | null;
+  lng: number | null;
+  shareLocation: boolean;
+  gender: string;
+  photoVerified: boolean;
+};
+
+export type MapPin = {
+  id: string;
+  displayName: string;
+  age: number;
+  city: string;
+  photo: string;
+  gender: string;
+  photoVerified: boolean;
+  distanceMiles: number;
+  lat: number;
+  lng: number;
 };
 
 export type SlimeState = {
@@ -54,7 +72,7 @@ export const AVATAR_CHOICES = [
 
 export type ChatPreview = {
   id: string;
-  other: Pick<Profile, "id" | "displayName" | "age" | "photo" | "city" | "vibe">;
+  other: Pick<Profile, "id" | "displayName" | "age" | "photo" | "city" | "vibe" | "gender" | "photoVerified">;
   lastMessage: string;
   lastMessageAt: string;
   unread: number;
@@ -79,6 +97,8 @@ export type ChatMessage = {
   createdAt: string;
   mine: boolean;
 };
+
+export const GENDER_OPTIONS = ["Female", "Male", "Non-binary", "Custom"] as const;
 
 export const INTERESTS = [
   "Music",

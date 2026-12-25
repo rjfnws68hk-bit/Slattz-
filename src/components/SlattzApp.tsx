@@ -3,13 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthScreen } from "@/components/AuthScreen";
 import { ConfirmEmail } from "@/components/ConfirmEmail";
+import { CityField } from "@/components/CityField";
+import { MapView } from "@/components/MapView";
 import { OnboardingWizard } from "@/components/OnboardingWizard";
 import { SlimeHub, SlimePill } from "@/components/SlimeHub";
 import { cohortLabel, cohortRange } from "@/lib/age";
 import { fileToPhoto, photoSrc } from "@/lib/photo";
-import { INTERESTS, type ChatMessage, type ChatPreview, type ChatRequest, type Profile, type SlimeState } from "@/lib/types";
+import { GENDER_OPTIONS, INTERESTS, type ChatMessage, type ChatPreview, type ChatRequest, type Profile, type SlimeState } from "@/lib/types";
 
-type Tab = "swipe" | "chats" | "profile";
+type Tab = "swipe" | "map" | "chats" | "profile";
 type InboxTab = "chats" | "requests";
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
@@ -296,6 +298,15 @@ export function SlattzApp() {
                 }}
               />
             ) : null}
+            {tab === "map" ? (
+              <MapView
+                onToast={setToast}
+                onRequested={() => {
+                  refreshChats().catch(() => undefined);
+                  refreshDeck().catch(() => undefined);
+                }}
+              />
+            ) : null}
             {tab === "profile" && profile ? (
               <ProfileView
                 profile={profile}
@@ -327,6 +338,10 @@ export function SlattzApp() {
             <button className={`tab ${tab === "swipe" ? "active" : ""}`} onClick={() => setTab("swipe")}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 14.2 9l5.8.4-4.4 3.7 1.4 5.6L12 15.8 6.999 18.7l1.4-5.6L4 9.4 9.8 9z" /></svg>
               Swipe
+            </button>
+            <button className={`tab ${tab === "map" ? "active" : ""}`} onClick={() => setTab("map")}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s6-5.2 6-10a6 6 0 1 0-12 0c0 4.8 6 10 6 10z" /><circle cx="12" cy="11" r="2.2" /></svg>
+              Map
             </button>
             <button
               className={`tab ${tab === "chats" ? "active" : ""}`}
@@ -458,8 +473,10 @@ function SwipeDeck({
               <div className="who">
                 <h2>{card.displayName}</h2>
                 <span>{card.age}</span>
+                {card.photoVerified ? <span className="verified-badge">Verified</span> : null}
               </div>
               <p className="meta-line">
+                {card.gender ? `${card.gender} · ` : ""}
                 {card.city}
                 {showMiles ? ` · ${card.distanceMiles} mi` : ""}
               </p>
@@ -581,8 +598,15 @@ function ChatsView({
             <button className={`chat-row ${item.glow ? "glow" : ""}`} key={item.id} onClick={() => onOpenRequest(item.id)}>
               <img src={photoSrc(item.other.photo)} alt="" />
               <div>
-                <strong>{item.other.displayName}, {item.other.age}</strong>
-                <span>{item.glow ? "Glow · " : ""}{item.openingMessage}</span>
+                <strong>
+                  {item.other.displayName}, {item.other.age}
+                  {item.other.photoVerified ? <span className="verified-badge">Verified</span> : null}
+                </strong>
+                <span>
+                  {item.other.gender ? `${item.other.gender} · ` : ""}
+                  {item.glow ? "Glow · " : ""}
+                  {item.openingMessage}
+                </span>
               </div>
               <span className="unread">1</span>
             </button>
@@ -652,8 +676,12 @@ function RequestDetail({
         <div className="who">
           <h2>{request.other.displayName}</h2>
           <span>{request.other.age}</span>
+          {request.other.photoVerified ? <span className="verified-badge">Verified</span> : null}
         </div>
-        <p className="meta-line">{request.other.city}</p>
+        <p className="meta-line">
+          {request.other.gender ? `${request.other.gender} · ` : ""}
+          {request.other.city}
+        </p>
         {request.glow ? <p className="shared-label">Slime Glow request</p> : null}
         {shared.length ? <p className="shared-label">{shared.length} shared interest{shared.length === 1 ? "" : "s"}</p> : null}
         <div className="badges">
@@ -907,7 +935,27 @@ function ProfileView({
         <select className="field" value={form.age} onChange={(event) => setForm({ ...form, age: Number(event.target.value) })}>
           {ages.map((age) => <option key={age} value={age}>{age}</option>)}
         </select>
-        <input className="field" value={form.city} onChange={(event) => setForm({ ...form, city: event.target.value })} placeholder="City" />
+        <CityField
+          city={form.city}
+          shareLocation={form.shareLocation}
+          onCity={(place) => setForm({ ...form, city: place.city, lat: place.lat || form.lat, lng: place.lng || form.lng })}
+          onShare={(value) => setForm({ ...form, shareLocation: value })}
+        />
+        <select className="field" value={form.gender} onChange={(event) => setForm({ ...form, gender: event.target.value })}>
+          <option value="">Gender</option>
+          {GENDER_OPTIONS.filter((option) => option !== "Custom").map((option) => (
+            <option key={option} value={option}>{option}</option>
+          ))}
+          {form.gender && !["Female", "Male", "Non-binary"].includes(form.gender) ? (
+            <option value={form.gender}>{form.gender}</option>
+          ) : null}
+        </select>
+        {!["Female", "Male", "Non-binary", ""].includes(form.gender) || form.gender === "Custom" ? (
+          <input className="field" value={form.gender === "Custom" ? "" : form.gender} onChange={(event) => setForm({ ...form, gender: event.target.value })} placeholder="Custom gender" />
+        ) : (
+          <button className="ghost" type="button" onClick={() => setForm({ ...form, gender: "Custom" })}>Custom gender</button>
+        )}
+        {form.photoVerified ? <span className="verified-badge">Verified</span> : null}
         <input className="field" value={form.vibe} onChange={(event) => setForm({ ...form, vibe: event.target.value })} placeholder="Vibe" />
         <textarea className="field" value={form.bio} onChange={(event) => setForm({ ...form, bio: event.target.value })} placeholder="Short bio" />
         <div>
