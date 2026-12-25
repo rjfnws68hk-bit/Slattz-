@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 430 920" role="img" aria-label="Illustrated friends">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#07140c"/>
+      <stop offset="1" stop-color="#000000"/>
+    </linearGradient>
+  </defs>
+  <rect width="430" height="920" fill="url(#bg)"/>
+  <circle cx="70" cy="120" r="90" fill="#12301c"/>
+  <circle cx="360" cy="210" r="110" fill="#0d2416"/>
+  <g transform="translate(40 180)">
+    <circle cx="70" cy="70" r="48" fill="#F2C7A4"/>
+    <path d="M24 66c4-36 22-56 46-56s42 20 46 56c-14-16-28-22-46-22s-32 6-46 22z" fill="#3B2416"/>
+    <circle cx="54" cy="74" r="5" fill="#1A1A1A"/>
+    <circle cx="86" cy="74" r="5" fill="#1A1A1A"/>
+    <path d="M58 94c8 8 16 8 24 0" fill="none" stroke="#1A1A1A" stroke-width="3" stroke-linecap="round"/>
+    <path d="M18 210c6-46 26-68 52-68s46 22 52 68z" fill="#7ED957"/>
+  </g>
+  <g transform="translate(250 140)">
+    <circle cx="70" cy="70" r="48" fill="#C68642"/>
+    <path d="M24 66c4-36 22-56 46-56s42 20 46 56c-14-16-28-22-46-22s-32 6-46 22z" fill="#1A1A1A"/>
+    <circle cx="54" cy="74" r="5" fill="#1A1A1A"/>
+    <circle cx="86" cy="74" r="5" fill="#1A1A1A"/>
+    <path d="M58 94c8 8 16 8 24 0" fill="none" stroke="#1A1A1A" stroke-width="3" stroke-linecap="round"/>
+    <path d="M18 210c6-46 26-68 52-68s46 22 52 68z" fill="#39FF14"/>
+  </g>
+  <g transform="translate(145 300)">
+    <circle cx="70" cy="70" r="48" fill="#E0AC69"/>
+    <path d="M24 66c4-36 22-56 46-56s42 20 46 56c-14-16-28-22-46-22s-32 6-46 22z" fill="#4A2C1A"/>
+    <circle cx="54" cy="74" r="5" fill="#1A1A1A"/>
+    <circle cx="86" cy="74" r="5" fill="#1A1A1A"/>
+    <path d="M58 94c8 8 16 8 24 0" fill="none" stroke="#1A1A1A" stroke-width="3" stroke-linecap="round"/>
+    <path d="M18 210c6-46 26-68 52-68s46 22 52 68z" fill="#B6FF3B"/>
+  </g>
+</svg>
