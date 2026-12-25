@@ -651,7 +651,8 @@ export async function undoPass(viewer: Profile): Promise<Profile | null> {
   const last = rows[0];
   if (!last || last.action !== "pass") return null;
   await sql("delete from swipes where id = $1 and actor_id = $2", [last.id, viewer.id]);
-  return getProfileById(last.target_id);
+  const restored = await getProfileById(last.target_id);
+  return restored ? publicProfile(restored) : null;
 }
 
 export async function resetDeck(viewer: Profile): Promise<void> {
@@ -802,7 +803,7 @@ export async function listRequests(viewer: Profile): Promise<ChatRequest[]> {
     if (!other || !canInteract(viewer.age, other.age)) continue;
     requests.push({
       id: row.id,
-      other,
+      other: publicProfile(other),
       openingMessage: row.last_body ?? "",
       createdAt: row.last_message_at,
       glow: Boolean(row.glow),
@@ -902,7 +903,7 @@ export async function getMessages(
     [viewer.id, otherId],
   );
   return {
-    other,
+    other: publicProfile(other),
     muted: Boolean(muted[0]),
     messages: rows.map((row) => ({
       id: row.id,
