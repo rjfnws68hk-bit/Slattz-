@@ -100,20 +100,12 @@ export async function authenticateEmail(email: string, password: string): Promis
 export async function upsertVerifiedAppleAccount(appleSub: string, email: string): Promise<Account> {
   const bySub = await getAccountByAppleSub(appleSub);
   if (bySub) return bySub;
-  const byEmail = email ? await getAccountByEmail(email) : null;
-  if (byEmail && byEmail.authProvider !== "apple_demo") {
-    await sql(
-      "update accounts set apple_sub = $2, email_verified = true where id = $1 and apple_sub is null",
-      [byEmail.id, appleSub],
-    );
-    const linked = await getAccountByAppleSub(appleSub);
-    if (linked) return linked;
-  }
   const id = newId("acct");
+  const emailTaken = email ? await getAccountByEmail(email) : null;
   const resolvedEmail =
-    email && !(await getAccountByEmail(email))
+    email && !emailTaken
       ? email
-      : `${appleSub.replace(/[^a-z0-9]/gi, "").slice(0, 24)}@privaterelay.appleid.com`;
+      : `${appleSub.replace(/[^a-z0-9]/gi, "").slice(0, 24) || id.replace(/[^a-z0-9]/gi, "").slice(0, 24)}@privaterelay.appleid.com`;
   try {
     await sql(
       `insert into accounts (id, email, apple_sub, auth_provider, email_verified)
@@ -121,9 +113,9 @@ export async function upsertVerifiedAppleAccount(appleSub: string, email: string
       [id, resolvedEmail, appleSub],
     );
   } catch {
-    // Another request created the same Apple or email account first.
+    // Another request created the same Apple account first.
   }
-  const created = (await getAccountByAppleSub(appleSub)) ?? (await getAccountByEmail(resolvedEmail));
+  const created = await getAccountByAppleSub(appleSub);
   if (!created) throw new Error("Could not create Apple account");
   return created;
 }
