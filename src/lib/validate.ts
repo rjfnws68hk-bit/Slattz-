@@ -50,12 +50,18 @@ export function cleanAge(value: unknown): number | null {
   return age;
 }
 
+const MAX_PHOTO_CHARS = 120_000;
+
 export function cleanPhoto(value: unknown): string | null {
   if (typeof value !== "string" || value.length === 0) return null;
   if (SAFE_PHOTO.test(value)) return value;
-  if (value.length > 450_000) return null;
-  if (PHOTO_PREFIXES.some((prefix) => value.startsWith(prefix))) return value;
-  return null;
+  if (value.length > MAX_PHOTO_CHARS) return null;
+  const prefix = PHOTO_PREFIXES.find((item) => value.startsWith(item));
+  if (!prefix) return null;
+  const payload = value.slice(prefix.length);
+  if (payload.length < 32 || payload.length > MAX_PHOTO_CHARS) return null;
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(payload)) return null;
+  return value;
 }
 
 export function pairIds(a: string, b: string): [string, string] {

@@ -179,7 +179,9 @@ export async function saveOnboarding(
 
   if (input.displayName !== undefined && !displayName) return { error: "Add your name" };
   if (input.city !== undefined && !city) return { error: "Add your city" };
-  if (input.photo !== undefined && !photo) return { error: "Photo must be a JPG, PNG, WebP, or illustrated avatar" };
+  if (input.photo !== undefined && !photo) {
+    return { error: "Photo must be a smaller JPG, PNG, WebP, or illustrated avatar" };
+  }
 
   await sql(
     `update profiles
@@ -369,7 +371,7 @@ export async function updateViewer(
   if (!displayName) return { error: "Add a display name" };
   if (age === null) return { error: "Age must be 13 or older" };
   if (!canInteract(current.age, age)) return { error: "Age must stay in your age group" };
-  if (!photo) return { error: "Photo must be a JPG, PNG, WebP, or illustrated avatar" };
+  if (!photo) return { error: "Photo must be a smaller JPG, PNG, WebP, or illustrated avatar" };
   if (prefMinAge === null || prefMaxAge === null) return { error: "Filter ages must stay in your age group" };
   if (prefMinAge > prefMaxAge) return { error: "Minimum age cannot be above maximum age" };
   const range = cohortRange(current.age);
