@@ -19,7 +19,14 @@ export function AuthScreen({
   onAuthed,
 }: {
   appleConfigured: boolean;
-  onAuthed: (profile: Profile) => void;
+  onAuthed: (payload: {
+    profile: Profile;
+    emailVerified?: boolean;
+    mailConfigured?: boolean;
+    testCode?: string;
+    testLink?: string;
+    email?: string;
+  }) => void;
 }) {
   const [mode, setMode] = useState<"login" | "signup">("signup");
   const [email, setEmail] = useState("");
@@ -33,11 +40,17 @@ export function AuthScreen({
     setBusy(true);
     setError("");
     try {
-      const data = await api<{ profile: Profile }>(mode === "signup" ? "/api/auth/signup" : "/api/auth/login", {
+      const data = await api<{
+        profile: Profile;
+        emailVerified?: boolean;
+        mailConfigured?: boolean;
+        testCode?: string;
+        testLink?: string;
+      }>(mode === "signup" ? "/api/auth/signup" : "/api/auth/login", {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
-      onAuthed(data.profile);
+      onAuthed({ ...data, email });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not continue");
     } finally {
@@ -65,11 +78,11 @@ export function AuthScreen({
     setBusy(true);
     setError("");
     try {
-      const data = await api<{ profile: Profile }>("/api/auth/apple", {
+      const data = await api<{ profile: Profile; emailVerified?: boolean }>("/api/auth/apple", {
         method: "POST",
         body: JSON.stringify({ email: appleEmail }),
       });
-      onAuthed(data.profile);
+      onAuthed({ ...data, emailVerified: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not continue with Apple");
     } finally {

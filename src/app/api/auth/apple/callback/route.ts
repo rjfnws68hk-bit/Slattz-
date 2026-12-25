@@ -24,6 +24,8 @@ export async function POST(request: Request) {
       accountId: account.id,
       email: account.email,
       ownerKey: `account:${account.id}`,
+      emailVerified: true,
+      authProvider: account.authProvider,
     });
     return new Response(null, {
       status: 303,

@@ -2,6 +2,7 @@ import { authenticateEmail, cleanEmail, cleanPassword } from "@/lib/accounts";
 import { json, loadViewer } from "@/lib/auth";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { createSession, sessionCookie } from "@/lib/session";
+import { currentVerification } from "@/lib/verification";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,9 @@ export async function POST(request: Request) {
     accountId: account.id,
     email: account.email,
     ownerKey: `account:${account.id}`,
+    emailVerified: account.emailVerified,
+    authProvider: account.authProvider,
   });
-  return json({ authenticated: true, profile }, 200, { "set-cookie": sessionCookie(token) });
+  const verification = await currentVerification(account);
+  return json({ authenticated: true, profile, ...verification }, 200, { "set-cookie": sessionCookie(token) });
 }

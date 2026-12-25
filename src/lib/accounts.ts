@@ -9,6 +9,7 @@ export type Account = {
   passwordSalt: string | null;
   appleSub: string | null;
   authProvider: string;
+  emailVerified: boolean;
 };
 
 type AccountRow = {
@@ -18,6 +19,7 @@ type AccountRow = {
   password_salt: string | null;
   apple_sub: string | null;
   auth_provider: string;
+  email_verified: boolean;
 };
 
 function mapAccount(row: AccountRow): Account {
@@ -28,7 +30,20 @@ function mapAccount(row: AccountRow): Account {
     passwordSalt: row.password_salt,
     appleSub: row.apple_sub,
     authProvider: row.auth_provider,
+    emailVerified: Boolean(row.email_verified),
   };
+}
+
+export async function getAccountById(id: string): Promise<Account | null> {
+  const rows = await sql<AccountRow>("select * from accounts where id = $1", [id]);
+  return rows[0] ? mapAccount(rows[0]) : null;
+}
+
+export async function markEmailVerified(accountId: string): Promise<Account> {
+  await sql("update accounts set email_verified = true where id = $1", [accountId]);
+  const account = await getAccountById(accountId);
+  if (!account) throw new Error("Account missing");
+  return account;
 }
 
 export function cleanEmail(value: unknown): string | null {
@@ -87,7 +102,10 @@ export async function upsertVerifiedAppleAccount(appleSub: string, email: string
   if (bySub) return bySub;
   const byEmail = email ? await getAccountByEmail(email) : null;
   if (byEmail && byEmail.authProvider !== "apple_demo") {
-    await sql("update accounts set apple_sub = $2 where id = $1 and apple_sub is null", [byEmail.id, appleSub]);
+    await sql(
+      "update accounts set apple_sub = $2, email_verified = true where id = $1 and apple_sub is null",
+      [byEmail.id, appleSub],
+    );
     const linked = await getAccountByAppleSub(appleSub);
     if (linked) return linked;
   }
@@ -98,8 +116,8 @@ export async function upsertVerifiedAppleAccount(appleSub: string, email: string
       : `${appleSub.replace(/[^a-z0-9]/gi, "").slice(0, 24)}@privaterelay.appleid.com`;
   try {
     await sql(
-      `insert into accounts (id, email, apple_sub, auth_provider)
-       values ($1, $2, $3, 'apple')`,
+      `insert into accounts (id, email, apple_sub, auth_provider, email_verified)
+       values ($1, $2, $3, 'apple', true)`,
       [id, resolvedEmail, appleSub],
     );
   } catch {
@@ -121,8 +139,8 @@ export async function createDemoAppleAccount(requestedEmail: string | null): Pro
   const appleSub = requestedEmail && !taken ? `demo:${requestedEmail}` : `demo:${randomToken(12)}`;
   const id = newId("acct");
   await sql(
-    `insert into accounts (id, email, apple_sub, auth_provider)
-     values ($1, $2, $3, 'apple_demo')`,
+    `insert into accounts (id, email, apple_sub, auth_provider, email_verified)
+     values ($1, $2, $3, 'apple_demo', true)`,
     [id, email, appleSub],
   );
   const created = await getAccountByAppleSub(appleSub);

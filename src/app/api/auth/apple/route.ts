@@ -35,9 +35,11 @@ export async function POST(request: Request) {
     accountId: account.id,
     email: account.email,
     ownerKey: `account:${account.id}`,
+    emailVerified: true,
+    authProvider: account.authProvider,
   });
   return json(
-    { authenticated: true, demo: true, profile },
+    { authenticated: true, demo: true, emailVerified: true, profile },
     200,
     { "set-cookie": sessionCookie(token) },
   );

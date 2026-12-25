@@ -9,11 +9,15 @@ export type AccountSession = {
   accountId: string;
   email: string;
   ownerKey: string;
+  emailVerified: boolean;
+  authProvider: string;
 };
 
 type SessionRow = {
   account_id: string;
   email: string;
+  email_verified: boolean;
+  auth_provider: string;
 };
 
 export function ownerKeyForAccount(accountId: string): string {
@@ -64,7 +68,7 @@ export async function getSession(request: Request): Promise<AccountSession | nul
   const token = readCookie(request, SESSION_COOKIE);
   if (!token) return null;
   const rows = await sql<SessionRow>(
-    `select s.account_id, a.email
+    `select s.account_id, a.email, a.email_verified, a.auth_provider
      from sessions s
      join accounts a on a.id = s.account_id
      where s.token_hash = $1
@@ -77,5 +81,7 @@ export async function getSession(request: Request): Promise<AccountSession | nul
     accountId: row.account_id,
     email: row.email,
     ownerKey: ownerKeyForAccount(row.account_id),
+    emailVerified: Boolean(row.email_verified) || row.auth_provider !== "email",
+    authProvider: row.auth_provider,
   };
 }

@@ -1,4 +1,4 @@
-import { json, loadViewer, requireAccount } from "@/lib/auth";
+import { json, loadViewer, requireVerifiedAccount } from "@/lib/auth";
 import { cleanAge } from "@/lib/validate";
 import { completeOnboarding, confirmAge, saveOnboarding } from "@/lib/store";
 import { getSlimeState } from "@/lib/slime";
@@ -7,7 +7,7 @@ import { unreadTotal } from "@/lib/store";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const session = await requireAccount(request);
+  const session = await requireVerifiedAccount(request);
   if (session instanceof Response) return session;
   await loadViewer(session);
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;

@@ -19,10 +19,19 @@ export async function requireAccount(request: Request): Promise<AccountSession |
   return session;
 }
 
+export async function requireVerifiedAccount(request: Request): Promise<AccountSession | Response> {
+  const session = await requireAccount(request);
+  if (session instanceof Response) return session;
+  if (!session.emailVerified) {
+    return json({ error: "Confirm your email first" }, 403);
+  }
+  return session;
+}
+
 export async function requireReadyProfile(
   request: Request,
 ): Promise<{ session: AccountSession; profile: Profile } | Response> {
-  const session = await requireAccount(request);
+  const session = await requireVerifiedAccount(request);
   if (session instanceof Response) return session;
   const profile = await getViewerProfile(session.ownerKey);
   if (!viewerIsReady(profile)) {

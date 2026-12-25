@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthScreen } from "@/components/AuthScreen";
+import { ConfirmEmail } from "@/components/ConfirmEmail";
 import { OnboardingWizard } from "@/components/OnboardingWizard";
 import { SlimeHub, SlimePill } from "@/components/SlimeHub";
 import { cohortLabel, cohortRange } from "@/lib/age";
@@ -27,6 +28,11 @@ export function SlattzApp() {
   const [blocked, setBlocked] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [appleConfigured, setAppleConfigured] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(true);
+  const [mailConfigured, setMailConfigured] = useState(false);
+  const [accountEmail, setAccountEmail] = useState("");
+  const [testCode, setTestCode] = useState("");
+  const [testLink, setTestLink] = useState("");
   const [profile, setProfile] = useState<Profile | null>(null);
   const [slime, setSlime] = useState<SlimeState | null>(null);
   const [slimeOpen, setSlimeOpen] = useState(false);
@@ -55,28 +61,53 @@ export function SlattzApp() {
   const applySession = useCallback((data: {
     authenticated: boolean;
     appleConfigured?: boolean;
+    email?: string;
+    emailVerified?: boolean;
+    mailConfigured?: boolean;
+    testCode?: string;
+    testLink?: string;
     profile?: Profile;
     unread?: number;
     slime?: SlimeState | null;
   }) => {
     setAuthenticated(Boolean(data.authenticated));
     setAppleConfigured(Boolean(data.appleConfigured));
+    setEmailVerified(data.authenticated ? data.emailVerified !== false : true);
+    setMailConfigured(Boolean(data.mailConfigured));
+    setAccountEmail(data.email ?? "");
+    setTestCode(data.testCode ?? "");
+    setTestLink(data.testLink ?? "");
     setProfile(data.profile ?? null);
     setUnread(data.unread ?? 0);
     setSlime(data.slime ?? null);
   }, []);
 
   useEffect(() => {
-    api<{
-      authenticated: boolean;
-      appleConfigured?: boolean;
-      profile?: Profile;
-      unread?: number;
-      slime?: SlimeState | null;
-    }>("/api/session")
-      .then(applySession)
-      .catch(() => undefined)
-      .finally(() => setLoading(false));
+    const params = new URLSearchParams(window.location.search);
+    const verify = params.get("verify");
+    const start = async () => {
+      if (verify && verify !== "error") {
+        await api("/api/auth/verify", {
+          method: "POST",
+          body: JSON.stringify({ token: verify }),
+        }).catch(() => undefined);
+        window.history.replaceState({}, "", "/");
+      }
+      const data = await api<{
+        authenticated: boolean;
+        appleConfigured?: boolean;
+        email?: string;
+        emailVerified?: boolean;
+        mailConfigured?: boolean;
+        testCode?: string;
+        testLink?: string;
+        profile?: Profile;
+        unread?: number;
+        slime?: SlimeState | null;
+      }>("/api/session");
+      applySession(data);
+    };
+    start().catch(() => undefined).finally(() => setLoading(false));
   }, [applySession]);
 
   useEffect(() => {
@@ -94,6 +125,10 @@ export function SlattzApp() {
   async function signOut() {
     await api("/api/auth/logout", { method: "POST" });
     setAuthenticated(false);
+    setEmailVerified(true);
+    setAccountEmail("");
+    setTestCode("");
+    setTestLink("");
     setProfile(null);
     setSlime(null);
     setUnread(0);
@@ -124,10 +159,33 @@ export function SlattzApp() {
     return (
       <AuthScreen
         appleConfigured={appleConfigured}
-        onAuthed={(next) => {
+        onAuthed={(payload) => {
           setAuthenticated(true);
-          setProfile(next);
+          setProfile(payload.profile);
+          setEmailVerified(payload.emailVerified !== false);
+          setMailConfigured(Boolean(payload.mailConfigured));
+          setAccountEmail(payload.email ?? "");
+          setTestCode(payload.testCode ?? "");
+          setTestLink(payload.testLink ?? "");
         }}
+      />
+    );
+  }
+
+  if (!emailVerified) {
+    return (
+      <ConfirmEmail
+        email={accountEmail}
+        mailConfigured={mailConfigured}
+        testCode={testCode}
+        testLink={testLink}
+        onConfirmed={(next) => {
+          setProfile(next);
+          setEmailVerified(true);
+          setTestCode("");
+          setTestLink("");
+        }}
+        onSignOut={() => void signOut()}
       />
     );
   }
